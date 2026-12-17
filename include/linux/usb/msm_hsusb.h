@@ -27,9 +27,7 @@
 #include <linux/hrtimer.h>
 #include <linux/power_supply.h>
 #include <linux/cdev.h>
-#ifdef CONFIG_LGE_PM_USB_ID
 #include <linux/qpnp/qpnp-adc.h>
-#endif
 
 /*
  * The following are bit fields describing the usb_request.udc_priv word.
@@ -512,16 +510,12 @@ struct msm_otg {
 	struct completion ext_chg_wait;
 	int ui_enabled;
 	bool pm_done;
-#ifdef CONFIG_LGE_PM_USB_ID
 	struct qpnp_vadc_chip *vadc_dev;
 	struct qpnp_adc_tm_btm_param adc_param;
 	struct delayed_work init_adc_work;
 	enum msm_otg_id_state id_state;
 	struct qpnp_adc_tm_chip *adc_tm_dev;
 	bool id_adc_detect;
-#else
-	struct qpnp_vadc_chip	*vadc_dev;
-#endif
 #ifdef CONFIG_LGE_PM_VZW_FAST_CHG
 	int chg_det_count;
 #endif

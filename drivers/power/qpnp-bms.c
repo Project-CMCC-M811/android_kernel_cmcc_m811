@@ -4465,13 +4465,13 @@ static int set_battery_data(struct qpnp_bms_chip *chip)
 	goto assign_data;
 #endif
 #else	/* Not PM battery profile */
-	pr_err ("[BATTERY PROFILE] This version doesn't support BATTERY ID PROFILE use QCT Battery Data\n");
-
 	/* From Here : QCT Original Data We don't use this */
 	int64_t battery_id;
 	int rc = 0, dt_data = false;
 	struct bms_battery_data *batt_data;
 	struct device_node *node;
+
+	pr_err ("[BATTERY PROFILE] This version doesn't support BATTERY ID PROFILE use QCT Battery Data\n");
 
 	if (chip->batt_type == BATT_DESAY) {
 		batt_data = &desay_5200_data;

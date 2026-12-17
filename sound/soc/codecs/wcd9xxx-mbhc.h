@@ -83,7 +83,7 @@ enum wcd9xxx_mbhc_plug_type {
 	PLUG_TYPE_HIGH_HPH,
 	PLUG_TYPE_GND_MIC_SWAP,
 	PLUG_TYPE_ANC_HEADPHONE,
-#if CONFIG_MACH_LGE
+#ifdef CONFIG_MACH_LGE
 	PLUG_TYPE_LGE_AUX,
 #endif
 };

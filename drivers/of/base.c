@@ -670,6 +670,7 @@ struct device_node *of_find_compatible_node(struct device_node *from,
 EXPORT_SYMBOL(of_find_compatible_node);
 
 //2013-09-24, seungkyu.joo@lge.com, WX_MAXIM modified [Start]
+#ifdef CONFIG_MACH_LGE
 struct device_node *of_find_compatible_node_with_rev_lge(struct device_node *from,
 	const char *type, const char *compatible)
 {
@@ -693,6 +694,7 @@ struct device_node *of_find_compatible_node_with_rev_lge(struct device_node *fro
 }
 
 EXPORT_SYMBOL(of_find_compatible_node_with_rev_lge);
+#endif
 //2013-09-24, seungkyu.joo@lge.com, WX_MAXIM modified [End]
 
 

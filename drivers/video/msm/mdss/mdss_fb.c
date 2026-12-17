@@ -2956,7 +2956,9 @@ static int mdss_fb_set_par(struct fb_info *info)
 					mfd->fbi->var.yres_virtual;
 
 	if (mfd->panel_reconfig || (mfd->fb_imgType != old_imgType)) {
+#ifdef CONFIG_MACH_LGE
 		force_set_bl_f = 1;
+#endif
 #if defined(CONFIG_FB_MSM_MIPI_TIANMA_CMD_HVGA_PT) || defined(CONFIG_MACH_MSM8X10_L70P)
 
 		if ((pdata) && (pdata->set_backlight)) {
@@ -2969,7 +2971,9 @@ static int mdss_fb_set_par(struct fb_info *info)
 		mfd->panel_reconfig = false;
 		pr_info("blank/unblank reconfing =%d, mfd->fb_imgType =%d, old_imgType =%d",
 								mfd->panel_reconfig, mfd->fb_imgType, old_imgType);
+#ifdef CONFIG_MACH_LGE
 		force_set_bl_f = 0;
+#endif
 	}
 
 	return ret;

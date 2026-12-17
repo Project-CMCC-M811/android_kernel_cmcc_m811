@@ -882,7 +882,11 @@ static int mmc_sdio_alive(struct mmc_host *host)
 /*
  * Card detection callback from host.
  */
+#ifdef CONFIG_MACH_LGE
 static int mmc_sdio_detect(struct mmc_host *host)
+#else
+static void mmc_sdio_detect(struct mmc_host *host)
+#endif
 {
 	int err;
 
@@ -928,7 +932,9 @@ out:
 		mmc_power_off(host);
 		mmc_release_host(host);
 	}
+#ifdef CONFIG_MACH_LGE
 	return 0;
+#endif
 }
 
 /*

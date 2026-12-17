@@ -932,8 +932,10 @@ static int mdss_dsi_panel_on(struct mdss_panel_data *pdata)
 	struct mipi_panel_info *mipi;
 	struct mdss_dsi_ctrl_pdata *ctrl = NULL;
 
+#ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();
+#endif
 
 	if (pdata == NULL) {
 		pr_err("%s: Invalid input data\n", __func__);
@@ -988,8 +990,10 @@ static int mdss_dsi_panel_on(struct mdss_panel_data *pdata)
 #endif
 
 #if !defined(CONFIG_FB_MSM_MIPI_LGD_VIDEO_WVGA_PT_INCELL_PANEL)
+#ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();
+#endif
 #endif
 
 	if (pdata == NULL) {
@@ -1159,8 +1163,10 @@ static int mdss_dsi_panel_off(struct mdss_panel_data *pdata)
 	struct mipi_panel_info *mipi;
 	struct mdss_dsi_ctrl_pdata *ctrl = NULL;
 
+#ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();
+#endif
 
 	if (pdata == NULL) {
 		pr_err("%s: Invalid input data\n", __func__);
@@ -1213,8 +1219,10 @@ static int mdss_dsi_panel_off(struct mdss_panel_data *pdata)
 	struct mdss_dsi_ctrl_pdata *ctrl = NULL;
 
 #if !defined(CONFIG_FB_MSM_MIPI_LGD_VIDEO_WVGA_PT_INCELL_PANEL)
+#ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();
+#endif
 #endif
 
 	if (pdata == NULL) {
@@ -1765,8 +1773,10 @@ static int mdss_panel_parse_dt(struct device_node *np,
 	struct mdss_panel_info *pinfo = &(ctrl_pdata->panel_data.panel_info);
 
 #if !defined(CONFIG_FB_MSM_MIPI_LGD_VIDEO_WVGA_PT_INCELL_PANEL)
+#ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();
+#endif
 #endif
 
 	rc = of_property_read_u32(np, "qcom,mdss-dsi-panel-width", &tmp);
