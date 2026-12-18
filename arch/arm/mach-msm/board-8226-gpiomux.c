@@ -209,6 +209,8 @@ static struct msm_gpiomux_config msm_keypad_configs[] __initdata = {
 			[GPIOMUX_SUSPENDED] = &gpio_keys_suspend,
 		},
 	},
+/* Stock M811 declares only GPIO106 as a key; 107/108 drive the panel. */
+#ifndef CONFIG_M811_KEYPAD_GPIOMUX
 	{
 		.gpio = 107,
 		.settings = {
@@ -223,6 +225,7 @@ static struct msm_gpiomux_config msm_keypad_configs[] __initdata = {
 			[GPIOMUX_SUSPENDED] = &gpio_keys_suspend,
 		},
 	},
+#endif
 };
 
 static struct gpiomux_setting lcd_rst_act_cfg = {

@@ -701,6 +701,14 @@ config MSM_ADM3
 
 menu "MSM Board Selection"
 
+config M811_KEYPAD_GPIOMUX
+	bool "M811 keypad GPIO configuration (offline experiment)"
+	depends on ARCH_MSM8226
+	help
+	  Apply only the GPIO106 volume-up key configuration found in
+	  the verified M811 device tree, leaving GPIO107 and GPIO108
+	  for the panel supplies. Not validated on hardware.
+
 config MACH_HALIBUT
 	depends on ARCH_MSM7X01A
 	depends on MSM_STACKED_MEMORY
