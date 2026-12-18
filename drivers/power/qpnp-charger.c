@@ -8599,8 +8599,21 @@ qpnp_charger_probe(struct spmi_device *spmi)
 	}
 
 	chip->usb_trim_default = qpnp_chg_iusb_trim_get(chip);
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	rc = qpnp_chg_charge_en(chip, !chip->charging_disabled);
+	if (rc) {
+		pr_err("M811 failed to enable or disable charger during probe: %d\n", rc);
+		goto fail_after_charge_en;
+	}
+	rc = qpnp_chg_force_run_on_batt(chip, chip->charging_disabled);
+	if (rc) {
+		pr_err("M811 failed to set battery-only mode during probe: %d\n", rc);
+		goto fail_after_charge_en;
+	}
+#else
 	qpnp_chg_charge_en(chip, !chip->charging_disabled);
 	qpnp_chg_force_run_on_batt(chip, chip->charging_disabled);
+#endif
 	qpnp_chg_set_appropriate_vddmax(chip);
 
 	if (chip->parallel_ovp_mode) {
