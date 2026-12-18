@@ -13,6 +13,7 @@
 #define pr_fmt(fmt)	"%s: " fmt, __func__
 
 #include <linux/module.h>
+#include <linux/init.h>
 
 #if defined (CONFIG_LGE_PM_CHARGING_EXTERNAL_OVP)
 #include <linux/gpio.h>
@@ -1486,6 +1487,46 @@ qpnp_chg_iusb_trim_set(struct qpnp_chg_chip *chip, int trim)
 	return rc;
 }
 
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+#define M811_POWERUP_REASON_USB_CHARGER 6
+#define M811_POWERUP_REASON_CAL_MODE 8
+
+static int m811_powerup_reason;
+static int m811_keep_usb_attempts;
+
+/*
+ * The stock bootloader supplies "powerup_reason". Only usb_charger and
+ * cal_mode can enter the stock KEEP USB CURRENT path.
+ */
+static int __init m811_powerup_reason_setup(char *value)
+{
+	if (!strcmp(value, "0x10"))
+		m811_powerup_reason = M811_POWERUP_REASON_USB_CHARGER;
+	else if (!strcmp(value, "0x1"))
+		m811_powerup_reason = M811_POWERUP_REASON_CAL_MODE;
+	return 1;
+}
+early_param("powerup_reason", m811_powerup_reason_setup);
+
+static bool m811_keep_usb_current(struct qpnp_chg_chip *chip, int mA)
+{
+	if (!qpnp_chg_is_batt_present(chip))
+		return false;
+	if (m811_powerup_reason != M811_POWERUP_REASON_USB_CHARGER &&
+	    m811_powerup_reason != M811_POWERUP_REASON_CAL_MODE)
+		return false;
+	if (mA != QPNP_CHG_I_MAX_MIN_100)
+		return false;
+	if (!qpnp_chg_is_usb_chg_plugged_in(chip))
+		return false;
+	if (++m811_keep_usb_attempts <= 2) {
+		pr_info("qpnp_chg_iusbmax_set: ****KEEP USB CURRENT****\n");
+		return true;
+	}
+	return false;
+}
+#endif
+
 #define IOVP_USB_WALL_TRSH_MA   150
 static int
 qpnp_chg_iusbmax_set(struct qpnp_chg_chip *chip, int mA)
@@ -1500,6 +1541,10 @@ qpnp_chg_iusbmax_set(struct qpnp_chg_chip *chip, int mA)
 		return -EINVAL;
 	}
 
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	if (m811_keep_usb_current(chip, mA))
+		return 0;
+#endif
 	if (mA <= QPNP_CHG_I_MAX_MIN_100) {
 		usb_reg = 0x00;
 		pr_debug("current=%d setting %02x\n", mA, usb_reg);
