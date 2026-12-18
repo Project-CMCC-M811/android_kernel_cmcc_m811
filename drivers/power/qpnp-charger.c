@@ -669,6 +669,9 @@ static int qpnp_chg_tchg_max_set(struct qpnp_chg_chip *chip, int minutes);
 static int qpnp_chg_ibatmax_set(struct qpnp_chg_chip *chip, int chg_current);
 
 #endif
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+static int qpnp_chg_charge_en(struct qpnp_chg_chip *chip, int enable);
+#endif
 #ifdef CONFIG_LGE_PM_WORKAROUND_WEAK_CHARGER_REMOVAL_DETECTION
 static int
 get_prop_battery_voltage_now(struct qpnp_chg_chip *chip);
@@ -1061,6 +1064,20 @@ static void m811_charge_event(struct qpnp_chg_chip *chip, bool usb_event)
 	spin_unlock_irqrestore(&chip->expiry_lock, flags);
 	if (rc)
 		pr_err("M811 charge failure acknowledgement failed: %d\n", rc);
+}
+
+/*
+ * A probe failure after charging was enabled must leave it stopped.
+ * Mark it disabled first so remaining event handlers cannot re-arm it.
+ */
+static void m811_disable_charge_after_probe_error(struct qpnp_chg_chip *chip)
+{
+	int rc;
+
+	chip->charging_disabled = true;
+	rc = qpnp_chg_charge_en(chip, 0);
+	if (rc)
+		pr_err("M811 failed to disable charging after probe error: %d\n", rc);
 }
 #endif
 
@@ -8590,7 +8607,7 @@ qpnp_charger_probe(struct spmi_device *spmi)
 		rc = override_dcin_ilimit(chip, 1);
 		if (rc) {
 			pr_err("Override DCIN LLIMIT %d\n", rc);
-			goto unregister_dc_psy;
+			goto fail_after_charge_en;
 		}
 	}
 
@@ -8606,7 +8623,7 @@ qpnp_charger_probe(struct spmi_device *spmi)
 	rc = qpnp_chg_request_irqs(chip);
 	if (rc) {
 		pr_err("failed to request interrupts %d\n", rc);
-		goto unregister_dc_psy;
+		goto fail_after_charge_en;
 	}
 
 	qpnp_chg_usb_chg_gone_irq_handler(chip->chg_gone.irq, chip);
@@ -8685,6 +8702,10 @@ qpnp_charger_probe(struct spmi_device *spmi)
 	batt_present_touch = get_batt_present_touch();
 	return 0;
 
+fail_after_charge_en:
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	m811_disable_charge_after_probe_error(chip);
+#endif
 unregister_dc_psy:
 	if (chip->dc_chgpth_base)
 		power_supply_unregister(&chip->dc_psy);
