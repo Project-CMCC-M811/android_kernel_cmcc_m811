@@ -123,6 +123,14 @@ config M811_PANEL_BACKLIGHT
 	  verified stock kernel does. This is an offline experiment and has not
 	  been tested on hardware.
 
+config M811_PANEL_RESET
+	bool "M811 panel reset GPIO sequence (offline experiment)"
+	depends on FB_MSM_MDSS && ARCH_MSM8226 && M811_PANEL_POWER
+	help
+	  Use the reset and display-enable GPIO sequence recorded from the
+	  verified stock kernel instead of the reference panel reset path.
+	  This is an offline experiment and has not been tested on hardware.
+
 config FB_MSM_QPIC
 	bool
 	select FB_MSM_MDSS_COMMON
