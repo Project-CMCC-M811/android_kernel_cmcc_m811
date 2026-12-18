@@ -312,4 +312,85 @@ int of_batterydata_read_data(struct device_node *batterydata_container_node,
 					best_id_kohm, batt_data);
 }
 
+#ifdef CONFIG_M811_BATTERY_PROFILE
+/* Validate the stock table layout even for the charger, which requests
+ * only scalar values. This build uses a static device tree.
+ */
+static bool m811_cells(struct device_node *np, const char *key, int cells)
+{
+	int len;
+	struct property *prop = of_find_property(np, key, &len);
+
+	return prop && prop->value && len == cells * sizeof(__be32);
+}
+
+static bool m811_tables_valid(struct device_node *profile)
+{
+	struct device_node *table;
+	unsigned int seen = 0;
+
+	for_each_child_of_node(profile, table) {
+		unsigned int bit;
+		int rows = 29;
+
+		if (!strcmp(table->name, "qcom,fcc-temp-lut")) {
+			bit = 1;
+			rows = 1;
+		} else if (!strcmp(table->name, "qcom,rbatt-sf-lut")) {
+			bit = 2;
+		} else if (!strcmp(table->name, "qcom,pc-temp-ocv-lut")) {
+			bit = 4;
+		} else {
+			goto invalid;
+		}
+		if ((seen & bit) || table->child ||
+		    !m811_cells(table, "qcom,lut-col-legend", 5) ||
+		    !m811_cells(table, "qcom,lut-data", rows * 5) ||
+		    (rows > 1 && !m811_cells(table, "qcom,lut-row-legend", rows)))
+			goto invalid;
+		seen |= bit;
+	}
+	return seen == 7;
+invalid:
+	of_node_put(table);
+	return false;
+}
+
+int m811_read_battery_data(struct device_node *consumer,
+		struct bms_battery_data *data, int64_t id_uv)
+{
+	struct device_node *group, *profile;
+	u32 vref, pullup;
+	int rc = -EINVAL;
+
+	if (!consumer || !m811_cells(consumer, "qcom,battery-data", 1))
+		return -EINVAL;
+	group = of_parse_phandle(consumer, "qcom,battery-data", 0);
+	if (!group)
+		return -ENODEV;
+	profile = group->child;
+	if (strcmp(group->full_name, "/qcom,battery-data") ||
+	    !profile || profile->sibling ||
+	    strcmp(profile->name, "qcom,qrd-4v35-2500mah-data") ||
+	    !m811_cells(profile, "qcom,batt-id-kohm", 1) ||
+	    !m811_tables_valid(profile))
+		goto out;
+	if (of_property_read_u32(group, "qcom,vref-batt-therm", &vref) ||
+	    of_property_read_u32(group, "qcom,rpull-up-kohm", &pullup) ||
+	    vref != 1800000 || pullup != 100 || id_uv <= 0 || id_uv >= vref)
+		goto out;
+
+	rc = of_batterydata_read_data(group, data, id_uv);
+	/* Compare with the stock scalars. Never replace missing values. */
+	if (!rc && (data->fcc != 2500 || data->batt_id_kohm != 200 ||
+		    data->max_voltage_uv != 4350000 || data->cutoff_uv != 3400000 ||
+		    data->iterm_ua != 100000 || data->flat_ocv_threshold_uv != 3800000 ||
+		    data->default_rbatt_mohm != 231 || data->rbatt_capacitive_mohm))
+		rc = -EINVAL;
+out:
+	of_node_put(group);
+	return rc;
+}
+#endif
+
 MODULE_LICENSE("GPL v2");

@@ -4464,6 +4464,33 @@ static int set_battery_data(struct qpnp_bms_chip *chip)
 #if 1	/* FIXME */
 	goto assign_data;
 #endif
+#elif defined(CONFIG_M811_BATTERY_PROFILE)
+	struct bms_battery_data *batt_data;
+	int64_t battery_id;
+	int rc;
+	bool dt_data = true;
+
+	if (chip->batt_type != BATT_UNKNOWN)
+		return -EINVAL;
+	battery_id = read_battery_id(chip);
+	if (battery_id < 0)
+		return battery_id;
+	batt_data = devm_kzalloc(chip->dev, sizeof(*batt_data), GFP_KERNEL);
+	if (!batt_data)
+		return -ENOMEM;
+	batt_data->fcc_temp_lut = devm_kzalloc(chip->dev,
+			sizeof(*batt_data->fcc_temp_lut), GFP_KERNEL);
+	batt_data->pc_temp_ocv_lut = devm_kzalloc(chip->dev,
+			sizeof(*batt_data->pc_temp_ocv_lut), GFP_KERNEL);
+	batt_data->rbatt_sf_lut = devm_kzalloc(chip->dev,
+			sizeof(*batt_data->rbatt_sf_lut), GFP_KERNEL);
+	if (!batt_data->fcc_temp_lut || !batt_data->pc_temp_ocv_lut ||
+	    !batt_data->rbatt_sf_lut)
+		return -ENOMEM;
+	rc = m811_read_battery_data(chip->spmi->dev.of_node,
+				    batt_data, battery_id);
+	if (rc)
+		return rc;
 #else	/* Not PM battery profile */
 	/* From Here : QCT Original Data We don't use this */
 	int64_t battery_id;
@@ -4539,7 +4566,9 @@ static int set_battery_data(struct qpnp_bms_chip *chip)
 	}
 #endif
 
+#ifndef CONFIG_M811_BATTERY_PROFILE
 assign_data:
+#endif
 	chip->fcc_mah = batt_data->fcc;
 	chip->fcc_temp_lut = batt_data->fcc_temp_lut;
 	chip->fcc_sf_lut = batt_data->fcc_sf_lut;

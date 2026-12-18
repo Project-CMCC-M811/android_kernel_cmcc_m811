@@ -514,6 +514,13 @@ config QPNP_BMS
 	  It registers a fuelgauge bms power supply to report
 	  State of Charge.
 
+config M811_BATTERY_PROFILE
+	bool "Require the M811 battery profile (offline experiment)"
+	depends on M811_CHARGE_EXPIRY && QPNP_BMS=y && OF_BATTERYDATA && !OF_DYNAMIC
+	help
+	  Validate the single LT7423 profile before either consumer uses it.
+	  Do not substitute built-in profiles on errors.
+
 config LGE_PM
 	tristate "PM8x26 LGE Feature"
 	depends on SPMI

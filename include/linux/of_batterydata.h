@@ -13,6 +13,11 @@
 #include <linux/of.h>
 #include <linux/batterydata-lib.h>
 
+#ifdef CONFIG_M811_BATTERY_PROFILE
+int m811_read_battery_data(struct device_node *consumer,
+		struct bms_battery_data *data, int64_t id_uv);
+#endif
+
 #ifdef CONFIG_OF_BATTERYDATA
 /**
  * of_batterydata_read_data() - Populate battery data from the device tree

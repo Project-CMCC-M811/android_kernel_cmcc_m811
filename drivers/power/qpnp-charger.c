@@ -7070,13 +7070,18 @@ static int
 qpnp_chg_load_battery_data(struct qpnp_chg_chip *chip)
 {
 	struct bms_battery_data batt_data;
+#ifndef CONFIG_M811_BATTERY_PROFILE
 	struct device_node *node;
+#endif
 	struct qpnp_vadc_result result;
 	int rc;
 
+#ifndef CONFIG_M811_BATTERY_PROFILE
 	node = of_find_node_by_name(chip->spmi->dev.of_node,
 			"qcom,battery-data");
-	if (node) {
+	if (node)
+#endif
+	{
 		memset(&batt_data, 0, sizeof(struct bms_battery_data));
 		rc = qpnp_vadc_read(chip->vadc_dev, LR_MUX2_BAT_ID, &result);
 		if (rc) {
@@ -7087,8 +7092,13 @@ qpnp_chg_load_battery_data(struct qpnp_chg_chip *chip)
 
 		batt_data.max_voltage_uv = -1;
 		batt_data.iterm_ua = -1;
+#ifdef CONFIG_M811_BATTERY_PROFILE
+		rc = m811_read_battery_data(chip->spmi->dev.of_node,
+					    &batt_data, result.physical);
+#else
 		rc = of_batterydata_read_data(node,
 				&batt_data, result.physical);
+#endif
 		if (rc) {
 			pr_err("failed to read battery data: %d\n", rc);
 			return rc;
@@ -8080,6 +8090,9 @@ qpnp_charger_probe(struct spmi_device *spmi)
 	struct resource *resource;
 	struct spmi_resource *spmi_resource;
 	int rc = 0;
+#ifdef CONFIG_M811_BATTERY_PROFILE
+	bool profile_loaded = false;
+#endif
 #ifdef CONFIG_LGE_PM_WORKAROUND_PORT_OPEN_FAIL_IN_FACTORY_TEST
     enum lge_boot_mode_type boot_mode = 0;
 #endif
@@ -8214,9 +8227,18 @@ qpnp_charger_probe(struct spmi_device *spmi)
 			rc = qpnp_chg_load_battery_data(chip);
 			if (rc)
 				goto fail_chg_enable;
+#ifdef CONFIG_M811_BATTERY_PROFILE
+			if (profile_loaded)
+				return -EINVAL;
+			profile_loaded = true;
+#endif
 		}
 	}
 
+#ifdef CONFIG_M811_BATTERY_PROFILE
+	if (!profile_loaded)
+		return -ENODEV;
+#endif
 #ifdef CONFIG_M811_CHARGE_EXPIRY
 	if (!m811_expiry_irqs_ready(chip))
 		return -ENXIO;
