@@ -115,6 +115,14 @@ config M811_PANEL_POWER
 	  reset sequence recorded from the verified stock kernel. This
 	  is an offline experiment and has not been tested on hardware.
 
+config M811_PANEL_BACKLIGHT
+	bool "M811 panel PWM GPIO reservation (offline experiment)"
+	depends on FB_MSM_MDSS && ARCH_MSM8226 && M811_PANEL_POWER
+	help
+	  Request the panel PWM GPIO before requesting the PWM channel, as the
+	  verified stock kernel does. This is an offline experiment and has not
+	  been tested on hardware.
+
 config FB_MSM_QPIC
 	bool
 	select FB_MSM_MDSS_COMMON

@@ -118,10 +118,28 @@ static struct mdss_panel_data *pdata_esd;
 
 void mdss_dsi_panel_pwm_cfg(struct mdss_dsi_ctrl_pdata *ctrl)
 {
+#ifdef CONFIG_M811_PANEL_BACKLIGHT
+	int rc;
+
+	if (!gpio_is_valid(ctrl->pwm_pmic_gpio)) {
+		pr_err("%s: invalid pwm_pmic_gpio=%d\n", __func__,
+				ctrl->pwm_pmic_gpio);
+		return;
+	}
+	rc = gpio_request(ctrl->pwm_pmic_gpio, "disp_pwm");
+	if (rc) {
+		pr_err("%s: pwm_pmic_gpio=%d request failed, rc=%d\n",
+				__func__, ctrl->pwm_pmic_gpio, rc);
+		return;
+	}
+#endif
 	ctrl->pwm_bl = pwm_request(ctrl->pwm_lpg_chan, "lcd-bklt");
 	if (ctrl->pwm_bl == NULL || IS_ERR(ctrl->pwm_bl)) {
 		pr_err("%s: Error: lpg_chan=%d pwm request failed",
 				__func__, ctrl->pwm_lpg_chan);
+#ifdef CONFIG_M811_PANEL_BACKLIGHT
+		gpio_free(ctrl->pwm_pmic_gpio);
+#endif
 	}
 }
 
