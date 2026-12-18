@@ -93,6 +93,58 @@ static int mdss_dsi_regulator_init(struct platform_device *pdev)
 			ctrl_pdata->power_data.num_vreg, 1);
 }
 
+#ifdef CONFIG_M811_PANEL_POWER
+/*
+ * M811 factory sequence: raise the positive and negative supplies, enable
+ * regulators, reset when the panel was not pre-initialised; on power-off,
+ * reset first, drop the negative then positive supplies, then disable vregs.
+ */
+static int m811_mdss_dsi_panel_power_on(struct mdss_panel_data *pdata,
+					int enable)
+{
+	struct mdss_dsi_ctrl_pdata *ctrl_pdata;
+	int ret = 0;
+
+	if (!pdata)
+		return -EINVAL;
+	ctrl_pdata = container_of(pdata, struct mdss_dsi_ctrl_pdata, panel_data);
+
+	if (enable) {
+		if (gpio_is_valid(ctrl_pdata->m811_lcdenp_gpio))
+			gpio_direction_output(ctrl_pdata->m811_lcdenp_gpio, 1);
+		else
+			pr_err("%s:%d, lcd enp gpio not specified\n",
+					__func__, __LINE__);
+		if (gpio_is_valid(ctrl_pdata->m811_lcdenn_gpio))
+			gpio_direction_output(ctrl_pdata->m811_lcdenn_gpio, 1);
+		else
+			pr_err("%s:%d, lcd enn gpio not specified\n",
+					__func__, __LINE__);
+		ret = msm_dss_enable_vreg(ctrl_pdata->power_data.vreg_config,
+				ctrl_pdata->power_data.num_vreg, 1);
+		if (ret) {
+			pr_err("%s: Failed to enable vregs.rc=%d\n",
+					__func__, ret);
+			return ret;
+		}
+		if (!pdata->panel_info.mipi.lp11_init)
+			mdss_dsi_panel_reset(pdata, 1);
+		return 0;
+	}
+
+	mdss_dsi_panel_reset(pdata, 0);
+	if (gpio_is_valid(ctrl_pdata->m811_lcdenn_gpio))
+		gpio_direction_output(ctrl_pdata->m811_lcdenn_gpio, 0);
+	if (gpio_is_valid(ctrl_pdata->m811_lcdenp_gpio))
+		gpio_direction_output(ctrl_pdata->m811_lcdenp_gpio, 0);
+	ret = msm_dss_enable_vreg(ctrl_pdata->power_data.vreg_config,
+			ctrl_pdata->power_data.num_vreg, 0);
+	if (ret)
+		pr_err("%s: Failed to disable vregs.rc=%d\n", __func__, ret);
+	return ret;
+}
+#endif
+
 #if defined(CONFIG_FB_MSM_MIPI_TOVIS_LM570HN1A_VIDEO_HD_PT_PANEL) || defined(CONFIG_FB_MSM_MIPI_JDI_R69338_VIDEO_HD_PANEL)
 #if defined(CONFIG_MACH_MSM8926_AKA_CN) || defined(CONFIG_MACH_MSM8926_AKA_KR)
 extern int is_shutdown;
@@ -102,6 +154,9 @@ static int mdss_dsi_panel_power_on(struct mdss_panel_data *pdata, int enable)
 	int ret;
 	struct mdss_dsi_ctrl_pdata *ctrl_pdata = NULL;
 
+#ifdef CONFIG_M811_PANEL_POWER
+	return m811_mdss_dsi_panel_power_on(pdata, enable);
+#endif
 #ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();
@@ -196,6 +251,9 @@ static int mdss_dsi_panel_power_on(struct mdss_panel_data *pdata, int enable)
 	int ret;
 	struct mdss_dsi_ctrl_pdata *ctrl_pdata = NULL;
 
+#ifdef CONFIG_M811_PANEL_POWER
+	return m811_mdss_dsi_panel_power_on(pdata, enable);
+#endif
 #ifdef CONFIG_MACH_LGE
 	hw_rev_type hw_rev;
 	hw_rev = lge_get_board_revno();

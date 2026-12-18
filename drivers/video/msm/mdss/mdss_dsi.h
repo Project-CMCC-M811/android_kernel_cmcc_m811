@@ -349,6 +349,10 @@ struct mdss_dsi_ctrl_pdata {
 	int disp_en_1st_gpio;
 	int disp_en_2nd_gpio;
 #endif
+#ifdef CONFIG_M811_PANEL_POWER
+	int m811_lcdenp_gpio;
+	int m811_lcdenn_gpio;
+#endif
 	struct dsi_buf status_buf;
 	int status_mode;
 };

@@ -2434,6 +2434,13 @@ int mdss_dsi_panel_init(struct device_node *node,
 		return -ENODEV;
 	}
 
+#ifdef CONFIG_M811_PANEL_POWER
+	ctrl_pdata->m811_lcdenp_gpio = of_get_named_gpio(node,
+			"qcom,mdss-dsi-lcdenp-gpio", 0);
+	ctrl_pdata->m811_lcdenn_gpio = of_get_named_gpio(node,
+			"qcom,mdss-dsi-lcdenn-gpio", 0);
+#endif
+
 	pinfo = &ctrl_pdata->panel_data.panel_info;
 
 	pr_debug("%s:%d\n", __func__, __LINE__);
