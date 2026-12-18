@@ -887,6 +887,13 @@ static const struct qpnp_vadc_map_pt adcmap_qrd_skug_btm_threshold[] = {
 	{800,	582},
 };
 
+#ifdef CONFIG_M811_HMCT_BATT_THERM
+/* Battery thermistor pairs recovered from the verified M811 factory Boot. */
+static const struct qpnp_vadc_map_pt adcmap_hmct_btm_threshold[] = {
+#include <m811-thermistor.inc>
+};
+#endif
+
 /* Voltage to temperature */
 static const struct qpnp_vadc_map_pt adcmap_100k_104ef_104fb[] = {
 	{1758,	-40},
@@ -1248,11 +1255,19 @@ int32_t qpnp_adc_scale_qrd_batt_therm(struct qpnp_vadc_chip *chip,
 	bat_voltage = qpnp_adc_scale_ratiometric_calib(adc_code,
 			adc_properties, chan_properties);
 
+#ifdef CONFIG_M811_HMCT_BATT_THERM
+	return qpnp_adc_map_temp_voltage(
+			adcmap_hmct_btm_threshold,
+			ARRAY_SIZE(adcmap_hmct_btm_threshold),
+			bat_voltage,
+			&adc_chan_result->physical);
+#else
 	return qpnp_adc_map_temp_voltage(
 			adcmap_qrd_btm_threshold,
 			ARRAY_SIZE(adcmap_qrd_btm_threshold),
 			bat_voltage,
 			&adc_chan_result->physical);
+#endif
 }
 EXPORT_SYMBOL(qpnp_adc_scale_qrd_batt_therm);
 
@@ -1554,6 +1569,13 @@ int32_t qpnp_adc_btm_scaler(struct qpnp_vadc_chip *chip,
 
 	pr_debug("warm_temp:%d and cool_temp:%d\n", param->high_temp,
 				param->low_temp);
+#ifdef CONFIG_M811_HMCT_BATT_THERM
+	rc = qpnp_adc_map_voltage_temp(
+		adcmap_hmct_btm_threshold,
+		ARRAY_SIZE(adcmap_hmct_btm_threshold),
+		(param->low_temp),
+		&low_output);
+#else
 	rc = qpnp_adc_map_voltage_temp(
 #ifdef CONFIG_LGE_PM_CHARGING_TEMP_SCENARIO
 		(lge_get_board_revno() == HW_REV_0) ? adcmap_btm_threshold_for_rev0 : adcmap_btm_threshold,
@@ -1563,6 +1585,7 @@ int32_t qpnp_adc_btm_scaler(struct qpnp_vadc_chip *chip,
 		ARRAY_SIZE(adcmap_btm_threshold),
 		(param->low_temp),
 		&low_output);
+#endif
 	if (rc) {
 		pr_debug("low_temp mapping failed with %d\n", rc);
 		return rc;
@@ -1573,6 +1596,13 @@ int32_t qpnp_adc_btm_scaler(struct qpnp_vadc_chip *chip,
 	do_div(low_output, btm_param.adc_vref);
 	low_output += btm_param.adc_gnd;
 
+#ifdef CONFIG_M811_HMCT_BATT_THERM
+	rc = qpnp_adc_map_voltage_temp(
+		adcmap_hmct_btm_threshold,
+		ARRAY_SIZE(adcmap_hmct_btm_threshold),
+		(param->high_temp),
+		&high_output);
+#else
 	rc = qpnp_adc_map_voltage_temp(
 #ifdef CONFIG_LGE_PM_CHARGING_TEMP_SCENARIO
 		(lge_get_board_revno() == HW_REV_0) ? adcmap_btm_threshold_for_rev0 : adcmap_btm_threshold,
@@ -1582,6 +1612,7 @@ int32_t qpnp_adc_btm_scaler(struct qpnp_vadc_chip *chip,
 		ARRAY_SIZE(adcmap_btm_threshold),
 		(param->high_temp),
 		&high_output);
+#endif
 	if (rc) {
 		pr_debug("high temp mapping failed with %d\n", rc);
 		return rc;

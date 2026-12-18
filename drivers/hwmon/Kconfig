@@ -878,6 +878,14 @@ config SENSORS_QPNP_ADC_VOLTAGE
 	  The VADC includes support for the conversion sequencer. The driver supports
 	  reading the ADC through the AMUX channels for external pull-ups simultaneously.
 
+config M811_HMCT_BATT_THERM
+	bool "M811 HMCT battery temperature tables (offline experiment)"
+	depends on ARCH_MSM8226 && SENSORS_QPNP_ADC_VOLTAGE
+	help
+	  Use the 84-point battery thermistor map recovered from the
+	  verified M811 factory Boot for both battery temperature lookup
+	  paths. Not validated on hardware.
+
 config SENSORS_QPNP_ADC_CURRENT
 	tristate "Support for Qualcomm QPNP current ADC"
 	depends on SPMI
