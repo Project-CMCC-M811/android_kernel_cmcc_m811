@@ -131,6 +131,14 @@ config M811_PANEL_RESET
 	  verified stock kernel instead of the reference panel reset path.
 	  This is an offline experiment and has not been tested on hardware.
 
+config M811_PANEL_BACKLIGHT_FLOW
+	bool "M811 panel PWM brightness update flow (offline experiment)"
+	depends on FB_MSM_MDSS && ARCH_MSM8226 && M811_PANEL_BACKLIGHT
+	help
+	  Use the stock PWM brightness update behavior: reconfigure the PWM
+	  without first disabling an already enabled channel, then enable it
+	  and record the state. Offline experiment only.
+
 config FB_MSM_QPIC
 	bool
 	select FB_MSM_MDSS_COMMON

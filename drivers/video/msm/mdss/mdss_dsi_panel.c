@@ -145,6 +145,38 @@ void mdss_dsi_panel_pwm_cfg(struct mdss_dsi_ctrl_pdata *ctrl)
 
 static void mdss_dsi_panel_bklt_pwm(struct mdss_dsi_ctrl_pdata *ctrl, int level)
 {
+#ifdef CONFIG_M811_PANEL_BACKLIGHT_FLOW
+	int ret;
+	u32 period_ns;
+
+	if (ctrl->pwm_bl == NULL) {
+		pr_err("%s: no PWM\n", __func__);
+		return;
+	}
+
+	if (level == 0) {
+		if (ctrl->pwm_enabled)
+			pwm_disable(ctrl->pwm_bl);
+		ctrl->pwm_enabled = 0;
+		return;
+	}
+
+	period_ns = ctrl->pwm_period * NSEC_PER_USEC;
+	if (ctrl->pwm_enabled)
+		ctrl->pwm_enabled = 0;
+
+	ret = pwm_config(ctrl->pwm_bl,
+			 level * period_ns / ctrl->bklt_max, period_ns);
+	if (ret) {
+		pr_err("%s: pwm_config() failed err=%d\n", __func__, ret);
+		return;
+	}
+
+	ret = pwm_enable(ctrl->pwm_bl);
+	if (ret)
+		pr_err("%s: pwm_enable() failed err=%d\n", __func__, ret);
+	ctrl->pwm_enabled = 1;
+#else
 	int ret;
 	u32 duty;
 	u32 period_ns;
@@ -199,6 +231,7 @@ static void mdss_dsi_panel_bklt_pwm(struct mdss_dsi_ctrl_pdata *ctrl, int level)
 	if (ret)
 		pr_err("%s: pwm_enable() failed err=%d\n", __func__, ret);
 	ctrl->pwm_enabled = 1;
+#endif
 }
 
 static char dcs_cmd[2] = {0x54, 0x00}; /* DTYPE_DCS_READ */
