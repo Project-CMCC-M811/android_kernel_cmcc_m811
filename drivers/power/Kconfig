@@ -450,6 +450,13 @@ config QPNP_CHARGER
 	  also offers relevant information to userspace via the power supply
 	  framework.
 
+config M811_CHARGE_EXPIRY
+	bool "M811 charge failure handling (offline experiment)"
+	depends on ARCH_MSM8226 && QPNP_CHARGER=y && !MACH_LGE && !LGE_PM
+	help
+	  Model the LT7423 charge failure latch and USB reset path.
+	  Requires the M811 device tree. Not validated on hardware.
+
 config PM8XXX_CCADC
 	tristate "PM8XXX battery current adc driver"
 	depends on MFD_PM8921_CORE

@@ -112,6 +112,7 @@
 #define CHGR_VIN_MIN_STEP			0x48
 #define CHGR_CHG_CTRL				0x49
 #define CHGR_CHG_FAILED				0x4A
+#define CHGR_CHG_FAILED_BIT	BIT(7)
 #define CHGR_ATC_CTRL				0x4B
 #define CHGR_ATC_FAILED				0x4C
 #define CHGR_VBAT_TRKL				0x50
@@ -453,6 +454,10 @@ struct qpnp_chg_chip {
 	bool				batt_present;
 	bool				charging_disabled;
 	bool				ovp_monitor_enable;
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	spinlock_t			expiry_lock;
+	bool				failure_seen;
+#endif
 	bool				usb_valid_check_ovp;
 	bool				btc_disabled;
 	bool				use_default_batt_values;
@@ -969,6 +974,95 @@ qpnp_chg_masked_write(struct qpnp_chg_chip *chip, u16 base,
 
 	return 0;
 }
+
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+/* Require the model and expiry property observed in the stock tree. */
+static int m811_check_expiry_dt(struct device_node *charger)
+{
+	struct device_node *root;
+	const char *model;
+	int len;
+	bool match;
+
+	if (!charger)
+		return -ENODEV;
+	root = of_find_node_by_path("/");
+	if (!root)
+		return -ENODEV;
+	match = !of_property_read_string(root, "model", &model) &&
+		!strcmp(model, "lt7423 board, m811 product");
+	of_node_put(root);
+	if (!match)
+		return -ENODEV;
+	if (!of_find_property(charger, "qcom,stop-charge-expired", &len) || len)
+		return -EINVAL;
+	return 0;
+}
+
+/* Check the two event sources in the read-only peripheral scan. */
+static int m811_check_expiry_irq(struct qpnp_chg_chip *chip,
+		struct spmi_resource *res, resource_size_t base, u8 subtype)
+{
+	struct qpnp_chg_irq *event;
+	const char *name;
+	int irq;
+
+	switch (subtype) {
+	case SMBB_CHGR_SUBTYPE:
+	case SMBBP_CHGR_SUBTYPE:
+	case SMBCL_CHGR_SUBTYPE:
+		if (base != 0x1000)
+			return -ENODEV;
+		event = &chip->chg_failed;
+		name = "chg-failed";
+		break;
+	case SMBB_USB_CHGPTH_SUBTYPE:
+	case SMBBP_USB_CHGPTH_SUBTYPE:
+	case SMBCL_USB_CHGPTH_SUBTYPE:
+		if (base != 0x1300)
+			return -ENODEV;
+		event = &chip->usbin_valid;
+		name = "usbin-valid";
+		break;
+	default:
+		return 0;
+	}
+	if (event->irq)
+		return -EINVAL;
+	irq = spmi_get_irq_byname(chip->spmi, res, name);
+	if (irq <= 0)
+		return irq ? irq : -ENXIO;
+	event->irq = irq;
+	return 0;
+}
+
+static bool m811_expiry_irqs_ready(const struct qpnp_chg_chip *chip)
+{
+	return chip->chg_failed.irq > 0 && chip->usbin_valid.irq > 0 &&
+		chip->chg_failed.irq != chip->usbin_valid.irq;
+}
+
+/* Both callers can run in hard IRQ context. Serialize the latch with
+ * the SPMI access, including the initial USB event during probe.
+ */
+static void m811_charge_event(struct qpnp_chg_chip *chip, bool usb_event)
+{
+	unsigned long flags;
+	int rc = 0;
+
+	spin_lock_irqsave(&chip->expiry_lock, flags);
+	if (usb_event || !chip->failure_seen) {
+		rc = qpnp_chg_masked_write(chip,
+			chip->chgr_base + CHGR_CHG_FAILED,
+			CHGR_CHG_FAILED_BIT, CHGR_CHG_FAILED_BIT, 1);
+		/* A failed USB acknowledgement must not re-arm retries. */
+		chip->failure_seen = !usb_event || rc;
+	}
+	spin_unlock_irqrestore(&chip->expiry_lock, flags);
+	if (rc)
+		pr_err("M811 charge failure acknowledgement failed: %d\n", rc);
+}
+#endif
 
 static void
 qpnp_chg_enable_irq(struct qpnp_chg_irq *irq)
@@ -2522,6 +2616,9 @@ qpnp_chg_usb_usbin_valid_irq_handler(int irq, void *_chip)
 	int usb_present, host_mode, usbin_health;
 	u8 psy_health_sts;
 
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	m811_charge_event(chip, true);
+#endif
 #ifdef CONFIG_LGE_PM
 	if ((chip->uevent_wake_lock.ws.name) != NULL)
 		wake_lock_timeout(&chip->uevent_wake_lock, HZ*2);
@@ -2878,11 +2975,13 @@ qpnp_chg_dc_dcin_valid_irq_handler(int irq, void *_chip)
 	return IRQ_HANDLED;
 }
 
-#define CHGR_CHG_FAILED_BIT	BIT(7)
 static irqreturn_t
 qpnp_chg_chgr_chg_failed_irq_handler(int irq, void *_chip)
 {
 	struct qpnp_chg_chip *chip = _chip;
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	m811_charge_event(chip, false);
+#else
 	int rc;
 
 	pr_err("chg_failed triggered\n");
@@ -2913,6 +3012,7 @@ qpnp_chg_chgr_chg_failed_irq_handler(int irq, void *_chip)
 		CHGR_CHG_FAILED_BIT, 1);
 	if (rc)
 		pr_err("Failed to write chg_fail clear bit!\n");
+#endif
 
 	if (chip->bat_if_base) {
 		pr_debug("psy changed batt_psy\n");
@@ -6598,7 +6698,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 	spmi_for_each_container_dev(spmi_resource, chip->spmi) {
 		if (!spmi_resource) {
 				pr_err("qpnp_chg: spmi resource absent\n");
-			return rc;
+			return -ENXIO;
 		}
 
 		resource = spmi_get_resource(spmi, spmi_resource,
@@ -6606,7 +6706,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 		if (!(resource && resource->start)) {
 			pr_err("node %s IO resource absent!\n",
 				spmi->dev.of_node->full_name);
-			return rc;
+			return -ENXIO;
 		}
 
 		rc = qpnp_chg_read(chip, &subtype,
@@ -6624,28 +6724,28 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 						spmi_resource, "fast-chg-on");
 			if (chip->chg_fastchg.irq < 0) {
 				pr_err("Unable to get fast-chg-on irq\n");
-				return rc;
+				return chip->chg_fastchg.irq;
 			}
 
 			chip->chg_trklchg.irq = spmi_get_irq_byname(spmi,
 						spmi_resource, "trkl-chg-on");
 			if (chip->chg_trklchg.irq < 0) {
 				pr_err("Unable to get trkl-chg-on irq\n");
-				return rc;
+				return chip->chg_trklchg.irq;
 			}
 
 			chip->chg_failed.irq = spmi_get_irq_byname(spmi,
 						spmi_resource, "chg-failed");
 			if (chip->chg_failed.irq < 0) {
 				pr_err("Unable to get chg_failed irq\n");
-				return rc;
+				return chip->chg_failed.irq;
 			}
 
 			chip->chg_vbatdet_lo.irq = spmi_get_irq_byname(spmi,
 						spmi_resource, "vbat-det-lo");
 			if (chip->chg_vbatdet_lo.irq < 0) {
-				pr_err("Unable to get fast-chg-on irq\n");
-				return rc;
+				pr_err("Unable to get vbat-det-lo irq\n");
+				return chip->chg_vbatdet_lo.irq;
 			}
 
 			rc |= devm_request_irq(chip->dev, chip->chg_failed.irq,
@@ -6702,7 +6802,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 						spmi_resource, "batt-pres");
 			if (chip->batt_pres.irq < 0) {
 				pr_err("Unable to get batt-pres irq\n");
-				return rc;
+				return chip->batt_pres.irq;
 			}
 			rc = devm_request_irq(chip->dev, chip->batt_pres.irq,
 				qpnp_chg_bat_if_batt_pres_irq_handler,
@@ -6723,7 +6823,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 						spmi_resource, "bat-temp-ok");
 			if (chip->batt_temp_ok.irq < 0) {
 				pr_err("Unable to get bat-temp-ok irq\n");
-				return rc;
+				return chip->batt_temp_ok.irq;
 			}
 			rc = devm_request_irq(chip->dev, chip->batt_temp_ok.irq,
 				qpnp_chg_bat_if_batt_temp_irq_handler,
@@ -6753,7 +6853,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 					spmi_resource, "coarse-det-usb");
 				if (chip->coarse_det_usb.irq < 0) {
 					pr_err("Can't get coarse-det irq\n");
-					return rc;
+					return chip->coarse_det_usb.irq;
 				}
 				rc = devm_request_irq(chip->dev,
 					chip->coarse_det_usb.irq,
@@ -6772,7 +6872,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 						spmi_resource, "usbin-valid");
 			if (chip->usbin_valid.irq < 0) {
 				pr_err("Unable to get usbin irq\n");
-				return rc;
+				return chip->usbin_valid.irq;
 			}
 			rc = devm_request_irq(chip->dev, chip->usbin_valid.irq,
 				qpnp_chg_usb_usbin_valid_irq_handler,
@@ -6788,7 +6888,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 						spmi_resource, "chg-gone");
 			if (chip->chg_gone.irq < 0) {
 				pr_err("Unable to get chg-gone irq\n");
-				return rc;
+				return chip->chg_gone.irq;
 			}
 			rc = devm_request_irq(chip->dev, chip->chg_gone.irq,
 				qpnp_chg_usb_chg_gone_irq_handler,
@@ -6805,8 +6905,8 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 				chip->usb_ocp.irq = spmi_get_irq_byname(spmi,
 						spmi_resource, "usb-ocp");
 				if (chip->usb_ocp.irq < 0) {
-					pr_err("Unable to get usbin irq\n");
-					return rc;
+					pr_err("Unable to get usb-ocp irq\n");
+					return chip->usb_ocp.irq;
 				}
 				rc = devm_request_irq(chip->dev,
 					chip->usb_ocp.irq,
@@ -6829,7 +6929,7 @@ qpnp_chg_request_irqs(struct qpnp_chg_chip *chip)
 					spmi_resource, "dcin-valid");
 			if (chip->dcin_valid.irq < 0) {
 				pr_err("Unable to get dcin irq\n");
-				return -rc;
+				return chip->dcin_valid.irq;
 			}
 			rc = devm_request_irq(chip->dev, chip->dcin_valid.irq,
 				qpnp_chg_dc_dcin_valid_irq_handler,
@@ -8039,6 +8139,12 @@ qpnp_charger_probe(struct spmi_device *spmi)
 	INIT_WORK(&chip->batt_temp_cancel_work,
 		    lge_pm_batt_temp_cancel_work);
 #endif
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	rc = m811_check_expiry_dt(spmi->dev.of_node);
+	if (rc)
+		return rc;
+	spin_lock_init(&chip->expiry_lock);
+#endif
 	/* Get all device tree properties */
 	rc = qpnp_charger_read_dt_props(chip);
 	if (rc)
@@ -8074,6 +8180,12 @@ qpnp_charger_probe(struct spmi_device *spmi)
 			goto fail_chg_enable;
 		}
 
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+		rc = m811_check_expiry_irq(chip, spmi_resource,
+					resource->start, subtype);
+		if (rc)
+			return rc;
+#endif
 		if (subtype == SMBB_BAT_IF_SUBTYPE ||
 			subtype == SMBBP_BAT_IF_SUBTYPE ||
 			subtype == SMBCL_BAT_IF_SUBTYPE) {
@@ -8105,6 +8217,10 @@ qpnp_charger_probe(struct spmi_device *spmi)
 		}
 	}
 
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	if (!m811_expiry_irqs_ready(chip))
+		return -ENXIO;
+#endif
 	spmi_for_each_container_dev(spmi_resource, spmi) {
 		if (!spmi_resource) {
 			pr_err("qpnp_chg: spmi resource absent\n");
