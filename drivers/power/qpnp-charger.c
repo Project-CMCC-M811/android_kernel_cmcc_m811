@@ -1221,23 +1221,31 @@ qpnp_chg_is_batfet_closed(struct qpnp_chg_chip *chip)
 	return (batfet_closed_rt_sts & BAT_FET_ON_IRQ) ? 1 : 0;
 }
 
+#define USB_VALID_IN_MASK	BIT(7)
 static int
 qpnp_chg_is_usb_chg_plugged_in(struct qpnp_chg_chip *chip)
 {
 	u8 usb_chgpth_rt_sts;
+#ifdef CONFIG_M811_CHARGE_EXPIRY
+	/* LT7423 checks the USB input status here. OpenAI Codex */
+	u16 addr = chip->usb_chgpth_base + CHGR_STATUS;
+	u8 valid = USB_VALID_IN_MASK;
+#else
+	u16 addr = INT_RT_STS(chip->usb_chgpth_base);
+	u8 valid = USBIN_VALID_IRQ;
+#endif
 	int rc;
 
-	rc = qpnp_chg_read(chip, &usb_chgpth_rt_sts,
-				 INT_RT_STS(chip->usb_chgpth_base), 1);
+	rc = qpnp_chg_read(chip, &usb_chgpth_rt_sts, addr, 1);
 
 	if (rc) {
 		pr_err("spmi read failed: addr=%03X, rc=%d\n",
-				INT_RT_STS(chip->usb_chgpth_base), rc);
+				addr, rc);
 		return rc;
 	}
 	pr_debug("chgr usb sts 0x%x\n", usb_chgpth_rt_sts);
 
-	return (usb_chgpth_rt_sts & USBIN_VALID_IRQ) ? 1 : 0;
+	return (usb_chgpth_rt_sts & valid) ? 1 : 0;
 }
 
 static bool
@@ -1283,7 +1291,6 @@ qpnp_chg_is_ibat_loop_active(struct qpnp_chg_chip *chip)
 }
 
 #define USB_VALID_MASK		0xC0
-#define USB_VALID_IN_MASK	BIT(7)
 #define USB_COARSE_DET		0x10
 #define USB_VALID_OVP_VALUE	0x40
 static int
@@ -1500,24 +1507,27 @@ static int m811_keep_usb_attempts;
  */
 static int __init m811_powerup_reason_setup(char *value)
 {
+	m811_powerup_reason = 0;
+	if (!value)
+		return -EINVAL;
 	if (!strcmp(value, "0x10"))
 		m811_powerup_reason = M811_POWERUP_REASON_USB_CHARGER;
 	else if (!strcmp(value, "0x1"))
 		m811_powerup_reason = M811_POWERUP_REASON_CAL_MODE;
-	return 1;
+	return 0;
 }
 early_param("powerup_reason", m811_powerup_reason_setup);
 
 static bool m811_keep_usb_current(struct qpnp_chg_chip *chip, int mA)
 {
-	if (!qpnp_chg_is_batt_present(chip))
+	if (qpnp_chg_is_batt_present(chip) != 1)
 		return false;
 	if (m811_powerup_reason != M811_POWERUP_REASON_USB_CHARGER &&
 	    m811_powerup_reason != M811_POWERUP_REASON_CAL_MODE)
 		return false;
 	if (mA != QPNP_CHG_I_MAX_MIN_100)
 		return false;
-	if (!qpnp_chg_is_usb_chg_plugged_in(chip))
+	if (qpnp_chg_is_usb_chg_plugged_in(chip) != 1)
 		return false;
 	if (++m811_keep_usb_attempts <= 2) {
 		pr_info("qpnp_chg_iusbmax_set: ****KEEP USB CURRENT****\n");
