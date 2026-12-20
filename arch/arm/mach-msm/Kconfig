@@ -701,6 +701,13 @@ config MSM_ADM3
 
 menu "MSM Board Selection"
 
+config M811_RTB_RESERVATION
+	bool "Include M811 RTB memory in the EBI1 pool"
+	depends on ARCH_MSM8226 && MSM_RTB
+	help
+	  Count the LT7423 trace buffer requested by the device tree when
+	  sizing the shared contiguous memory pool.
+
 config M811_BOOTLOADER_RESTART
 	bool "M811 bootloader restart reason"
 	depends on ARCH_MSM8226 && MSM_RESTART_V2

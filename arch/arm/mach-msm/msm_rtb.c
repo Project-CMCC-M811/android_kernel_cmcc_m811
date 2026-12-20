@@ -34,6 +34,10 @@
 #define SENTINEL_BYTE_3 0xFF
 
 #define RTB_COMPAT_STR	"qcom,msm-rtb"
+#ifdef CONFIG_M811_RTB_RESERVATION
+/* Account for the trace buffer allocated by msm_rtb_probe. OpenAI Codex */
+EXPORT_COMPAT(RTB_COMPAT_STR);
+#endif
 
 /* Write
  * 1) 3 bytes sentinel
