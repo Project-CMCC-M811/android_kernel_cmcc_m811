@@ -277,7 +277,12 @@ static void msm_restart_prepare(const char *cmd)
 
 	if (cmd != NULL) {
 		if (!strncmp(cmd, "bootloader", 10)) {
+#ifdef CONFIG_M811_BOOTLOADER_RESTART
+			/* LT7423 Fastboot restart reason. OpenAI Codex */
+			__raw_writel(0x77665500, restart_reason);
+#else
 			__raw_writel(0x6C616664, restart_reason);
+#endif
 		} else if (!strncmp(cmd, "recovery", 8)) {
 			__raw_writel(0x77665502, restart_reason);
 		} else if (!strcmp(cmd, "rtc")) {

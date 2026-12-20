@@ -701,6 +701,13 @@ config MSM_ADM3
 
 menu "MSM Board Selection"
 
+config M811_BOOTLOADER_RESTART
+	bool "M811 bootloader restart reason"
+	depends on ARCH_MSM8226 && MSM_RESTART_V2
+	help
+	  Use the bootloader restart reason from the LT7423 kernel.
+	  This does not change recovery or emergency restart requests.
+
 config M811_KEYPAD_GPIOMUX
 	bool "M811 keypad GPIO configuration (offline experiment)"
 	depends on ARCH_MSM8226
