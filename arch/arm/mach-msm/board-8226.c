@@ -70,6 +70,116 @@ static struct memtype_reserve msm8226_reserve_table[] __initdata = {
 	},
 };
 
+#ifdef CONFIG_M811_CAPTURE_PROBE
+#include <linux/initrd.h>
+#include <linux/memblock.h>
+#include <linux/persistent_ram.h>
+
+/* M811 diagnostic image only. No partition I/O. OpenAI Codex */
+#define M811_POOL_BASE    0x3f300000
+#define M811_LOG_BASE     0x3ff00000
+#define M811_LOG_GUARD    0x00100000
+#define M811_LOG_SIZE     0x00020000
+#define M811_POOL_SIZE    (M811_LOG_BASE - M811_POOL_BASE)
+
+static bool m811_requested __initdata;
+static bool m811_reserved __initdata;
+static bool m811_ready __initdata;
+static struct persistent_ram_descriptor m811_desc = {
+	.name = "ram_console",
+	.size = M811_LOG_SIZE,
+};
+static struct persistent_ram m811_ram = {
+	.start = M811_LOG_BASE,
+	.size = M811_LOG_SIZE,
+	.num_descs = 1,
+	.descs = &m811_desc,
+};
+
+static int __init m811_request_capture(char *arg)
+{
+	m811_requested = arg && !strcmp(arg, "rc1");
+	return 0;
+}
+early_param("m811_capture", m811_request_capture);
+
+static int __init m811_check_fb(unsigned long node, const char *name,
+			      int depth, void *data)
+{
+	const __be32 *size;
+	unsigned long len;
+	int *matches = data;
+
+	if (!of_flat_dt_is_compatible(node, "qcom,mdss-fb"))
+		return 0;
+	size = of_get_flat_dt_prop(node, "qcom,memory-reservation-size", &len);
+	if (size && len == 4 && be32_to_cpup(size) == 0x800000 &&
+	    !of_get_flat_dt_prop(node, "linux,contiguous-region", NULL))
+		(*matches)++;
+	return 0;
+}
+
+static void __init m811_prepare_capture(void)
+{
+	static const char expected[] = "lt7423 board, m811 product";
+	struct memtype_reserve *pool = &msm8226_reserve_table[MEMTYPE_EBI1];
+	const char *model;
+	unsigned long len, root;
+	int matches = 0;
+
+	if (!m811_requested || initrd_start != __phys_to_virt(0x02000000) ||
+	    initrd_end != initrd_start + 578)
+		return;
+	root = of_get_flat_dt_root();
+	model = of_get_flat_dt_prop(root, "model", &len);
+	if (!model || len != sizeof(expected) || memcmp(model, expected, len) ||
+	    !of_flat_dt_is_compatible(root, "qcom,msm8926-qrd"))
+		return;
+	of_scan_flat_dt(m811_check_fb, &matches);
+	/* Only the pinned tree: audio 0x314000, FB 8 MiB, RTB 1 MiB.
+	 * This MDSS path uses system ION. Keep the pool base and separate
+	 * the last MiB from both the pool and the ordinary page allocator.
+	 */
+	if (matches != 1 || pool->size != 0xc14000 ||
+	    pool->flags != MEMTYPE_FLAGS_1M_ALIGN ||
+	    memblock_end_of_DRAM() != M811_LOG_BASE + M811_LOG_GUARD ||
+	    !memblock_is_region_memory(M811_POOL_BASE, 0xd00000) ||
+	    memblock_is_region_reserved(M811_POOL_BASE, 0xd00000))
+		return;
+	if (memblock_reserve(M811_LOG_BASE, M811_LOG_GUARD))
+		return;
+	pool->size = M811_POOL_SIZE;
+	m811_reserved = true;
+}
+
+static void __init m811_finish_capture(void)
+{
+	struct memtype_reserve *pool = &msm8226_reserve_table[MEMTYPE_EBI1];
+
+	if (!m811_reserved || pool->start != M811_POOL_BASE ||
+	    pool->size != M811_POOL_SIZE ||
+	    !memblock_is_region_memory(M811_LOG_BASE, M811_LOG_GUARD) ||
+	    !memblock_is_region_reserved(M811_LOG_BASE, M811_LOG_GUARD))
+		return;
+	if (!persistent_ram_early_init(&m811_ram))
+		m811_ready = true;
+}
+
+static int __init m811_register_console(void)
+{
+	struct platform_device *pdev;
+
+	if (!m811_ready)
+		return 0;
+	pdev = platform_device_register_simple("ram_console", -1, NULL, 0);
+	if (IS_ERR(pdev))
+		return PTR_ERR(pdev);
+	pr_info("M811 diagnostic rc1: console device registered\n");
+	return 0;
+}
+postcore_initcall(m811_register_console);
+#endif
+
 static int msm8226_paddr_to_memtype(unsigned int paddr)
 {
 	return MEMTYPE_EBI1;
@@ -115,7 +225,13 @@ static void __init msm8226_reserve(void)
 {
 	reserve_info = &msm8226_reserve_info;
 	of_scan_flat_dt(dt_scan_for_memory_reserve, msm8226_reserve_table);
+#ifdef CONFIG_M811_CAPTURE_PROBE
+	m811_prepare_capture();
+#endif
 	msm_reserve();
+#ifdef CONFIG_M811_CAPTURE_PROBE
+	m811_finish_capture();
+#endif
 }
 
 /*
@@ -160,7 +276,7 @@ void __init msm8226_init(void)
 	msm8226_add_drivers();
 }
 
-static const char *msm8226_dt_match[] __initconst = {
+static const char *const msm8226_dt_match[] __initconst = {
 	"qcom,msm8226",
 	"qcom,msm8926",
 	"qcom,apq8026",

@@ -701,6 +701,15 @@ config MSM_ADM3
 
 menu "MSM Board Selection"
 
+config M811_CAPTURE_PROBE
+	bool "M811 temporary RAM console diagnostic"
+	depends on M811_RAM_CONSOLE_FORMAT && M811_RTB_RESERVATION
+	depends on BLK_DEV_INITRD && FB_MSM_MDSS && MSM_IOMMU && FLATMEM
+	depends on !FB_MSM_MDP30 && !FB_MSM_MDP31 && !ENABLE_VMALLOC_SAVING
+	help
+	  Diagnostic builds only. Requires m811_capture=rc1 and a matching
+	  boot layout. Keep disabled in regular M811 kernels.
+
 config M811_RTB_RESERVATION
 	bool "Include M811 RTB memory in the EBI1 pool"
 	depends on ARCH_MSM8226 && MSM_RTB
