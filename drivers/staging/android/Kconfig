@@ -46,6 +46,14 @@ config ANDROID_RAM_CONSOLE
 	select ANDROID_PERSISTENT_RAM
 	default n
 
+config M811_RAM_CONSOLE_FORMAT
+	bool "M811 recovery-compatible RAM console format"
+	depends on ARCH_MSM8226 && ANDROID_RAM_CONSOLE
+	help
+	  Enable the ECC format expected by M811 recovery and retain the
+	  full tail when the ring wraps. This does not reserve any memory
+	  or register a console device.
+
 config PERSISTENT_TRACER
 	bool "Persistent function tracer"
 	depends on HAVE_FUNCTION_TRACER

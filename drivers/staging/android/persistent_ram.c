@@ -301,7 +301,12 @@ int notrace persistent_ram_write(struct persistent_ram_zone *prz,
 		c = prz->buffer_size;
 	}
 
+#ifdef CONFIG_M811_RAM_CONSOLE_FORMAT
+	/* Keep the newest full ring on an unaligned wrap. OpenAI Codex */
+	buffer_size_add(prz, c);
+#else
 	buffer_size_add_clamp(prz, c);
+#endif
 
 	start = buffer_start_add(prz, c);
 
