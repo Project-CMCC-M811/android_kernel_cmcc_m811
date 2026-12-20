@@ -135,6 +135,14 @@ config USB_MSM_OTG
 	  This driver is not supported on boards like trout which
 	  has an external PHY.
 
+config M811_USB_CHARGER
+	bool "M811 USB charger notifications (offline experiment)"
+	depends on M811_CHARGE_EXPIRY && USB_MSM_OTG=y && !LGE_SUPPORT_TYPE_A_USB
+	help
+	  Model the LT7423 charger detection notifications and the delayed
+	  floated charger recheck. Requires the experimental M811 profile.
+	  No change to battery temperature or charging protection thresholds.
+
 config LGE_SUPPORT_TYPE_A_USB
 	bool "LGE Support Sradard A Type USB"
 	depends on USB_MSM_OTG

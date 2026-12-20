@@ -1231,6 +1231,9 @@ static int msm_otg_suspend(struct msm_otg *motg)
 		motg->ui_enabled = 1;
 		enable_irq(motg->irq);
 	}
+#ifdef CONFIG_M811_USB_CHARGER
+	atomic_set(&motg->m811_recheck, 1);
+#endif
 	wake_unlock(&motg->wlock);
 
 	dev_info(phy->dev, "USB in low power mode\n");
@@ -2248,6 +2251,12 @@ static void msm_otg_chg_check_timer_func(unsigned long data)
 	struct msm_otg *motg = (struct msm_otg *) data;
 	struct usb_otg *otg = motg->phy.otg;
 
+#ifdef CONFIG_M811_USB_CHARGER
+	if (motg->chg_type == USB_FLOATED_CHARGER) {
+		queue_work(system_nrt_wq, &motg->sm_work);
+		return;
+	}
+#endif
 	if (atomic_read(&motg->in_lpm) ||
 		!test_bit(B_SESS_VLD, &motg->inputs) ||
 		otg->phy->state != OTG_STATE_B_PERIPHERAL ||
@@ -3265,7 +3274,9 @@ static void msm_otg_sm_work(struct work_struct *w)
 					ulpi_write(otg->phy, 0x2, 0x85);
 					/* fall through */
 				case USB_PROPRIETARY_CHARGER:
-#if ( defined (CONFIG_MACH_MSM8X10_W3C_VZW) || defined (CONFIG_MACH_MSM8X10_W5C_VZW) )
+#ifdef CONFIG_M811_USB_CHARGER
+					msm_otg_notify_charger(motg, 1000);
+#elif ( defined (CONFIG_MACH_MSM8X10_W3C_VZW) || defined (CONFIG_MACH_MSM8X10_W5C_VZW) )
 					msm_otg_notify_charger(motg, IDEV_CHG_DCP);
 #else
 					msm_otg_notify_charger(motg,
@@ -3274,21 +3285,37 @@ static void msm_otg_sm_work(struct work_struct *w)
 					pm_runtime_put_sync(otg->phy->dev);
 					break;
 				case USB_FLOATED_CHARGER:
+#ifdef CONFIG_M811_USB_CHARGER
+					if (atomic_xchg(&motg->m811_recheck, 0)) {
+						msm_otg_notify_charger(motg, 500);
+						motg->chg_state = USB_CHG_STATE_UNDEFINED;
+						mod_timer(&motg->chg_check_timer,
+							  jiffies + msecs_to_jiffies(5000));
+						break;
+					}
+#else
 					msm_otg_notify_charger(motg,
 							IDEV_CHG_MAX);
+#endif
 					pm_runtime_put_noidle(otg->phy->dev);
 					pm_runtime_suspend(otg->phy->dev);
 					break;
 				case USB_ACA_B_CHARGER:
+#ifdef CONFIG_M811_USB_CHARGER
+					msm_otg_notify_charger(motg, 1200);
+#else
 					msm_otg_notify_charger(motg,
 							IDEV_ACA_CHG_MAX);
+#endif
 					/*
 					 * (ID_B --> ID_C) PHY_ALT interrupt can
 					 * not be detected in LPM.
 					 */
 					break;
 				case USB_CDP_CHARGER:
-#if ( defined (CONFIG_MACH_MSM8X10_W3C_VZW) || defined (CONFIG_MACH_MSM8X10_W5C_VZW) )
+#ifdef CONFIG_M811_USB_CHARGER
+					msm_otg_notify_charger(motg, 1200);
+#elif ( defined (CONFIG_MACH_MSM8X10_W3C_VZW) || defined (CONFIG_MACH_MSM8X10_W5C_VZW) )
 					msm_otg_notify_charger(motg,
 							IDEV_CHG_CDP);
 #else
@@ -3313,8 +3340,12 @@ static void msm_otg_sm_work(struct work_struct *w)
 #endif
 					break;
 				case USB_ACA_C_CHARGER:
+#ifdef CONFIG_M811_USB_CHARGER
+					msm_otg_notify_charger(motg, 1200);
+#else
 					msm_otg_notify_charger(motg,
 							IDEV_ACA_CHG_MAX);
+#endif
 					msm_otg_start_peripheral(otg, 1);
 					otg->phy->state =
 						OTG_STATE_B_PERIPHERAL;
@@ -5502,6 +5533,9 @@ static int __init msm_otg_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 
+#ifdef CONFIG_M811_USB_CHARGER
+	atomic_set(&motg->m811_recheck, 0);
+#endif
 	motg->phy.otg = devm_kzalloc(&pdev->dev, sizeof(struct usb_otg),
 							GFP_KERNEL);
 	if (!motg->phy.otg) {
@@ -6053,6 +6087,9 @@ static int __devexit msm_otg_remove(struct platform_device *pdev)
 #endif
 	cancel_delayed_work_sync(&motg->pmic_id_status_work);
 	cancel_delayed_work_sync(&motg->suspend_work);
+#ifdef CONFIG_M811_USB_CHARGER
+	del_timer_sync(&motg->chg_check_timer);
+#endif
 	cancel_work_sync(&motg->sm_work);
 
 	pm_runtime_resume(&pdev->dev);

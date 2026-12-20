@@ -520,6 +520,10 @@ struct msm_otg {
 	int chg_det_count;
 #endif
 	struct power_supply *ac_psy;
+#ifdef CONFIG_M811_USB_CHARGER
+	/* Consume at most one floated recheck per completed low power entry. */
+	atomic_t m811_recheck;
+#endif
 
 };
 
