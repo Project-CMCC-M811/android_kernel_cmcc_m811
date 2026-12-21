@@ -902,6 +902,19 @@ int mdss_mdp_video_start(struct mdss_mdp_ctl *ctl)
 			pinfo->bpp);
 	itp.vsync_pulse_width = pinfo->lcdc.v_pulse_width;
 
+#ifdef CONFIG_M811_TRACE_TIMING
+	pr_info("M811 timing: panel=%ux%u bpp=%u dst_bpp=%u xpad=%u ypad=%u hbp=%u hfp=%u hpw=%u hskew=%u vbp=%u vfp=%u vpw=%u; itp=%ux%u xres=%u.%u htotal=%u vtotal=%u\n",
+		pinfo->xres, pinfo->yres, pinfo->bpp, dst_bpp,
+		pinfo->lcdc.xres_pad, pinfo->lcdc.yres_pad,
+		pinfo->lcdc.h_back_porch, pinfo->lcdc.h_front_porch,
+		pinfo->lcdc.h_pulse_width, pinfo->lcdc.hsync_skew,
+		pinfo->lcdc.v_back_porch, pinfo->lcdc.v_front_porch,
+		pinfo->lcdc.v_pulse_width, itp.width, itp.height, itp.xres, itp.yres,
+		itp.h_back_porch + itp.width + itp.h_front_porch +
+		itp.hsync_pulse_width,
+		itp.vsync_pulse_width + itp.v_back_porch + itp.height +
+		itp.v_front_porch);
+#endif
 	if (mdss_mdp_video_timegen_setup(ctl, &itp)) {
 		pr_err("unable to get timing parameters\n");
 		return -EINVAL;

@@ -732,6 +732,13 @@ config M811_RECLAIM_HANDOFF_RGB
 	  is still owned by the bootloader continuous-splash handoff, unstage
 	  and release that reference, then retry allocation. Do not deploy.
 
+config M811_TRACE_TIMING
+	bool "M811 log parsed panel and computed interface timing"
+	depends on M811_LEGACY_DISPLAY
+	help
+	  Diagnostic only. Print the panel timing fields and the interface
+	  values computed by mdss_mdp_video_start. Do not deploy.
+
 config M811_CAPTURE_PROBE
 	bool "M811 temporary RAM console diagnostic"
 	depends on M811_RAM_CONSOLE_FORMAT && M811_RTB_RESERVATION
