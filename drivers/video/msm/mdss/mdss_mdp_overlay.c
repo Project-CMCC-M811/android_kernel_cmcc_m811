@@ -493,6 +493,28 @@ static inline void __mdss_mdp_overlay_set_chroma_sample(
 		pipe->chroma_sample_v = 0;
 }
 
+#ifdef CONFIG_M811_RECLAIM_HANDOFF_RGB
+static void m811_reclaim_handed_off_rgb(struct msm_fb_data_type *mfd)
+{
+	struct mdss_data_type *mdata = mfd_to_mdata(mfd);
+	struct mdss_mdp_pipe *pipe;
+	int i;
+
+	for (i = 0; i < mdata->nrgb_pipes; i++) {
+		pipe = &mdata->rgb_pipes[i];
+		if (!pipe->is_handed_off)
+			continue;
+
+		pr_info("M811: reclaiming handed-off RGB pipe %d\n", pipe->num);
+		mdss_mdp_mixer_pipe_unstage(pipe);
+		pipe->is_handed_off = false;
+		if (mdss_mdp_pipe_destroy(pipe))
+			pr_err("M811: unable to release handed-off RGB pipe %d\n",
+				pipe->num);
+	}
+}
+#endif
+
 int mdss_mdp_overlay_pipe_setup(struct msm_fb_data_type *mfd,
 				       struct mdp_overlay *req,
 				       struct mdss_mdp_pipe **ppipe)
@@ -598,6 +620,12 @@ int mdss_mdp_overlay_pipe_setup(struct msm_fb_data_type *mfd,
 			(pipe_type == MDSS_MDP_PIPE_TYPE_RGB)) {
 			pr_info("M811: RGB pipe unavailable, trying VIG\n");
 			pipe_type = MDSS_MDP_PIPE_TYPE_VIG;
+			pipe = mdss_mdp_pipe_alloc(mixer, pipe_type);
+		}
+#endif
+#ifdef CONFIG_M811_RECLAIM_HANDOFF_RGB
+		if (!pipe && (pipe_type == MDSS_MDP_PIPE_TYPE_RGB)) {
+			m811_reclaim_handed_off_rgb(mfd);
 			pipe = mdss_mdp_pipe_alloc(mixer, pipe_type);
 		}
 #endif
