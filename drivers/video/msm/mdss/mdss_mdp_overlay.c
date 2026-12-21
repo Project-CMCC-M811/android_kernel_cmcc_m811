@@ -592,6 +592,15 @@ int mdss_mdp_overlay_pipe_setup(struct msm_fb_data_type *mfd,
 			pipe_type = MDSS_MDP_PIPE_TYPE_VIG;
 			pipe = mdss_mdp_pipe_alloc(mixer, pipe_type);
 		}
+#ifdef CONFIG_M811_VIG_FALLBACK
+		/* Some HWC paths explicitly request the sole RGB pipe. */
+		if (!pipe && (req->pipe_type == PIPE_TYPE_RGB) &&
+			(pipe_type == MDSS_MDP_PIPE_TYPE_RGB)) {
+			pr_info("M811: RGB pipe unavailable, trying VIG\n");
+			pipe_type = MDSS_MDP_PIPE_TYPE_VIG;
+			pipe = mdss_mdp_pipe_alloc(mixer, pipe_type);
+		}
+#endif
 
 		if (pipe == NULL) {
 			pr_err("error allocating pipe\n");
