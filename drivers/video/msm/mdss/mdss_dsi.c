@@ -99,6 +99,67 @@ static int mdss_dsi_regulator_init(struct platform_device *pdev)
  * regulators, reset when the panel was not pre-initialised; on power-off,
  * reset first, drop the negative then positive supplies, then disable vregs.
  */
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+static noinline int m811_drop_bias(void)
+{
+	int ret;
+
+	/* Do not remove positive bias if negative bias is still requested. */
+	ret = gpio_direction_output(108, 0);
+	if (ret)
+		return ret;
+	return gpio_direction_output(107, 0);
+}
+
+static noinline int m811_mdss_dsi_panel_power_on(struct mdss_panel_data *pdata,
+						int enable)
+{
+	struct mdss_dsi_ctrl_pdata *ctrl;
+	bool inherited;
+	int ret;
+
+	if (!pdata)
+		return -EINVAL;
+	ctrl = container_of(pdata, struct mdss_dsi_ctrl_pdata, panel_data);
+	if (ctrl->m811_lcdenp_gpio != 107 || ctrl->m811_lcdenn_gpio != 108)
+		return -EINVAL;
+	if (!gpio_to_chip(107) || !gpio_to_chip(108))
+		return -ENODEV;
+
+	if (!enable) {
+		mdss_dsi_panel_reset(pdata, 0);
+		ret = m811_drop_bias();
+		if (ret)
+			return ret;
+		return msm_dss_enable_vreg(ctrl->power_data.vreg_config,
+					   ctrl->power_data.num_vreg, 0);
+	}
+
+	inherited = !!pdata->panel_info.panel_power_on;
+	if (gpio_get_value(107) != inherited ||
+	    gpio_get_value(108) != inherited) {
+		pr_err("M811: panel bias state mismatch\n");
+		return -EIO;
+	}
+	ret = gpio_direction_output(107, 1);
+	if (ret)
+		return ret;
+	ret = gpio_direction_output(108, 1);
+	if (!ret)
+		ret = msm_dss_enable_vreg(ctrl->power_data.vreg_config,
+					  ctrl->power_data.num_vreg, 1);
+	if (ret) {
+		/* Never drop rails that were already on at entry. */
+		if (!inherited && m811_drop_bias())
+			pr_err("M811: panel bias rollback failed\n");
+		return ret;
+	}
+	if (!inherited && !pdata->panel_info.mipi.lp11_init)
+		mdss_dsi_panel_reset(pdata, 1);
+	pr_info("M811: panel power ready inherited=%d\n", inherited);
+	return 0;
+}
+#else
 static int m811_mdss_dsi_panel_power_on(struct mdss_panel_data *pdata,
 					int enable)
 {
@@ -145,6 +206,7 @@ static int m811_mdss_dsi_panel_power_on(struct mdss_panel_data *pdata,
 		pr_err("%s: Failed to disable vregs.rc=%d\n", __func__, ret);
 	return ret;
 }
+#endif
 #endif
 
 #if defined(CONFIG_FB_MSM_MIPI_TOVIS_LM570HN1A_VIDEO_HD_PT_PANEL) || defined(CONFIG_FB_MSM_MIPI_JDI_R69338_VIDEO_HD_PANEL)
@@ -1106,7 +1168,17 @@ int mdss_dsi_on(struct mdss_panel_data *pdata)
 	mdss_dsi_phy_init(pdata);
 	mdss_dsi_clk_ctrl(ctrl_pdata, DSI_BUS_CLKS, 0);
 
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+	ret = mdss_dsi_clk_ctrl(ctrl_pdata, DSI_ALL_CLKS, 1);
+	if (ret) {
+		if (mdss_dsi_panel_power_on(pdata, 0))
+			pr_err("M811: panel clock rollback failed\n");
+		pdata->panel_info.panel_power_on = 0;
+		return ret;
+	}
+#else
 	mdss_dsi_clk_ctrl(ctrl_pdata, DSI_ALL_CLKS, 1);
+#endif
 
 	__mdss_dsi_ctrl_setup(pdata);
 	mdss_dsi_sw_reset(pdata);
@@ -2356,7 +2428,16 @@ int dsi_panel_device_register(struct device_node *pan_node,
 			return rc;
 		}
 
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+		rc = mdss_dsi_clk_ctrl(ctrl_pdata, DSI_ALL_CLKS, 1);
+		if (rc) {
+			/* Leave inherited bias alone and stop before registration. */
+			pr_err("M811: splash clocks failed\n");
+			return rc;
+		}
+#else
 		mdss_dsi_clk_ctrl(ctrl_pdata, DSI_ALL_CLKS, 1);
+#endif
 		ctrl_pdata->ctrl_state |=
 			(CTRL_STATE_PANEL_INIT | CTRL_STATE_MDP_ACTIVE);
 	} else {

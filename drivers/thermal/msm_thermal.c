@@ -1368,6 +1368,9 @@ static void __ref check_temp(struct work_struct *work)
 	do_psm();
 	do_ocr();
 	do_freq_control(temp);
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+	pr_info_once("M811: thermal poll completed temp=%ld\n", temp);
+#endif
 
 reschedule:
 	if (polling_enabled)
@@ -3305,6 +3308,9 @@ static int __devinit msm_thermal_dev_probe(struct platform_device *pdev)
 	}
 	msm_thermal_ioctl_init();
 	ret = msm_thermal_init(&data);
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+	pr_info("M811: thermal init rc=%d sensors=%d\n", ret, max_tsens_num);
+#endif
 	msm_thermal_probed = true;
 
 	if (interrupt_mode_enable) {
