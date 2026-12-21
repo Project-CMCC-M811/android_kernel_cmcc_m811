@@ -1900,6 +1900,9 @@ static int __devinit mdss_dsi_ctrl_probe(struct platform_device *pdev)
 		pr_err("%s: dsi panel init failed\n", __func__);
 		goto error_pan_node;
 	}
+#ifdef CONFIG_M811_DISABLE_CONT_SPLASH
+	ctrl_pdata->panel_data.panel_info.cont_splash_enabled = false;
+#endif
 
 #ifdef CONFIG_M811_LEGACY_DISPLAY
 	rc = m811_request_bias(&pdev->dev, ctrl_pdata);
