@@ -16,3 +16,10 @@ config ION_MSM
 	depends on ARCH_MSM && ION
 	help
 	  Choose this option if you wish to use ion on an MSM target.
+
+config M811_LEGACY_ION
+	bool "CMCC M811 factory ION heap bindings"
+	depends on ION_MSM && OF && CMA
+	help
+	  Supply heap types for the M811 factory tree, which predates
+	  qcom,ion-heap-type. Keep all original memory reservations.

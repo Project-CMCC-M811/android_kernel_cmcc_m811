@@ -648,12 +648,62 @@ out:
 	return ret;
 }
 
+#ifdef CONFIG_M811_LEGACY_ION
+/* OpenAI Codex: the factory DT encodes only IDs. Do not reuse old enum
+ * numbers: the separate IOMMU heap was merged into SYSTEM in this tree.
+ */
+static const struct ion_heap_desc m811_heaps[] = {
+	{ 30, ION_HEAP_TYPE_SYSTEM, "vmalloc" },
+	{ ION_SYSTEM_CONTIG_HEAP_ID, ION_HEAP_TYPE_SYSTEM_CONTIG,
+		ION_KMALLOC_HEAP_NAME },
+	{ ION_CP_MM_HEAP_ID, ION_HEAP_TYPE_SECURE_DMA, ION_MM_HEAP_NAME },
+	{ ION_IOMMU_HEAP_ID, ION_HEAP_TYPE_IOMMU, ION_SYSTEM_HEAP_NAME },
+	{ ION_ADSP_HEAP_ID, ION_HEAP_TYPE_DMA, ION_ADSP_HEAP_NAME },
+	{ ION_QSECOM_HEAP_ID, ION_HEAP_TYPE_DMA, ION_QSECOM_HEAP_NAME },
+	{ ION_AUDIO_HEAP_ID, ION_HEAP_TYPE_CARVEOUT, ION_AUDIO_HEAP_NAME },
+	{ ION_PIL1_HEAP_ID, ION_HEAP_TYPE_CARVEOUT, ION_PIL1_HEAP_NAME },
+};
+
+static bool m811_legacy_heap(struct device_node *node)
+{
+	struct device_node *root;
+	const char *model;
+	bool match;
+
+	if (of_find_property(node, "qcom,ion-heap-type", NULL))
+		return false;
+	root = of_find_node_by_path("/");
+	if (!root)
+		return false;
+	match = !of_property_read_string(root, "model", &model) &&
+		!strcmp(model, "lt7423 board, m811 product");
+	of_node_put(root);
+	return match;
+}
+#endif
+
 static int msm_ion_populate_heap(struct device_node *node,
 				struct ion_platform_heap *heap)
 {
 	unsigned int i;
 	int ret = -EINVAL, heap_type = -1;
 	unsigned int len = ARRAY_SIZE(ion_heap_meta);
+
+#ifdef CONFIG_M811_LEGACY_ION
+	if (m811_legacy_heap(node)) {
+		for (i = 0; i < ARRAY_SIZE(m811_heaps); i++) {
+			const struct ion_heap_desc *desc = &m811_heaps[i];
+
+			if (desc->id != heap->id)
+				continue;
+			heap->name = desc->name;
+			heap->type = desc->type;
+			return msm_init_extra_data(node, heap, desc);
+		}
+		pr_err("M811: unsupported ION heap %u\n", heap->id);
+		return -EINVAL;
+	}
+#endif
 	for (i = 0; i < len; ++i) {
 		if (ion_heap_meta[i].id == heap->id) {
 			heap->name = ion_heap_meta[i].name;

@@ -517,6 +517,8 @@ static ssize_t tzdbgfs_read(struct file *file, char __user *buf,
 		}
 		break;
 	case TZDBG_QSEE_LOG:
+		if (!g_qsee_log)
+			return -ENODEV;
 		len = _disp_qsee_log_stats(count);
 		*offp = 0;
 		break;
@@ -556,13 +558,15 @@ static void tzdbg_register_qsee_log_buf(void)
 
 	/* scm response */
 	struct qseecom_command_scm_resp resp;
+	struct tzdbg_log_t *log;
 	ion_phys_addr_t pa = 0;
 	uint32_t len;
 	int ret = 0;
 
 	/* Create ION msm client */
 	g_ion_clnt = msm_ion_client_create(ION_HEAP_CARVEOUT_MASK, "qsee_log");
-	if (g_ion_clnt == NULL) {
+	if (IS_ERR_OR_NULL(g_ion_clnt)) {
+		g_ion_clnt = NULL;
 		pr_err("%s: Ion client cannot be created\n", __func__);
 		return;
 	}
@@ -582,6 +586,15 @@ static void tzdbg_register_qsee_log_buf(void)
 		goto err2;
 	}
 
+	/* Map before registering: never free a buffer accepted by firmware
+	 * just because establishing the kernel mapping failed.
+	 */
+	log = ion_map_kernel(g_ion_clnt, g_ihandle);
+	if (IS_ERR_OR_NULL(log)) {
+		pr_err("%s: cannot map QSEE log buffer\n", __func__);
+		goto err2;
+	}
+
 	req.qsee_cmd_id = QSEOS_REGISTER_LOG_BUF_COMMAND;
 	req.phy_addr = pa;
 	req.len = len;
@@ -592,25 +605,26 @@ static void tzdbg_register_qsee_log_buf(void)
 	if (ret) {
 		pr_err("%s: scm_call to register log buffer failed\n",
 			__func__);
-		goto err2;
+		goto unmap;
 	}
 
 	if (resp.result != QSEOS_RESULT_SUCCESS) {
 		pr_err(
 		"%s: scm_call to register log buf failed, resp result =%d\n",
 		__func__, resp.result);
-		goto err2;
+		goto unmap;
 	}
 
-	g_qsee_log =
-		(struct tzdbg_log_t *)ion_map_kernel(g_ion_clnt, g_ihandle);
-	g_qsee_log->log_pos.wrap = g_qsee_log->log_pos.offset = 0;
+	log->log_pos.wrap = log->log_pos.offset = 0;
+	g_qsee_log = log;
 	return;
 
+unmap:
+	ion_unmap_kernel(g_ion_clnt, g_ihandle);
 err2:
 	ion_free(g_ion_clnt, g_ihandle);
-	g_ihandle = NULL;
 err1:
+	g_ihandle = NULL;
 	ion_client_destroy(g_ion_clnt);
 	g_ion_clnt = NULL;
 }
