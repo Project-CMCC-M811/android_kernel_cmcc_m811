@@ -30,10 +30,12 @@ usage() {
 	echo "Usage: $0 [OPTIONS] [CONFIG [...]]"
 	echo "  -h    display this help text"
 	echo "  -m    only merge the fragments, do not execute the make command"
+	echo "  -O    output directory for merge-only mode"
 	echo "  -n    use allnoconfig instead of alldefconfig"
 	echo "  -r    list redundant entries when merging fragments"
 }
 
+OUTPUT=.
 MAKE=true
 ALLTARGET=alldefconfig
 WARNREDUN=false
@@ -43,6 +45,12 @@ while true; do
 	"-n")
 		ALLTARGET=allnoconfig
 		shift
+		continue
+		;;
+	"-O")
+		[ -d "$2" ] || { echo "Invalid output directory" >&2; exit 1; }
+		OUTPUT=$2
+		shift 2
 		continue
 		;;
 	"-m")
@@ -64,6 +72,11 @@ while true; do
 		;;
 	esac
 done
+
+if [ "$OUTPUT" != "." ] && [ "$MAKE" != "false" ]; then
+	echo "-O requires -m" >&2
+	exit 1
+fi
 
 INITFILE=$1
 shift;
@@ -100,9 +113,9 @@ for MERGE_FILE in $MERGE_LIST ; do
 done
 
 if [ "$MAKE" = "false" ]; then
-	cp $TMP_FILE .config
+	cp "$TMP_FILE" "$OUTPUT/.config" || { rm -f "$TMP_FILE"; exit 1; }
 	echo "#"
-	echo "# merged configuration written to .config (needs make)"
+	echo "# merged configuration written to $OUTPUT/.config (needs make)"
 	echo "#"
 	clean_up
 	exit
