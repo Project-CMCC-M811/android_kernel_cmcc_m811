@@ -272,6 +272,9 @@ void __init msm8226_init(void)
 		pr_err("%s: socinfo_init() failed\n", __func__);
 
 	msm8226_init_gpiomux();
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+	m811_display_init();
+#endif
 	board_dt_populate(adata);
 	msm8226_add_drivers();
 }

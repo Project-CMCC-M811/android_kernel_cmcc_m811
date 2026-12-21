@@ -701,6 +701,13 @@ config MSM_ADM3
 
 menu "MSM Board Selection"
 
+config M811_LEGACY_DISPLAY
+	bool "M811 legacy MDSS display bindings"
+	depends on ARCH_MSM8226 && OF && FB_MSM_MDSS && M811_PANEL_POWER
+	help
+	  Adapt older factory display nodes before platform enumeration.
+	  Keep this disabled until the power paths have been verified.
+
 config M811_CAPTURE_PROBE
 	bool "M811 temporary RAM console diagnostic"
 	depends on M811_RAM_CONSOLE_FORMAT && M811_RTB_RESERVATION

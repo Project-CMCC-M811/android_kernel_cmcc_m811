@@ -294,6 +294,7 @@ obj-$(CONFIG_ARCH_MPQ8092) += clock-8092.o
 ifdef CONFIG_MACH_LGE
 obj-$(CONFIG_ARCH_MSM8226) += lge/
 else
+obj-$(CONFIG_M811_LEGACY_DISPLAY) += board-m811-display.o
 obj-$(CONFIG_ARCH_MSM8226) += board-8226.o board-8226-gpiomux.o
 endif
 obj-$(CONFIG_ARCH_MSM8226) += clock-local2.o clock-pll.o clock-8226.o clock-rpm.o clock-voter.o clock-mdss-8974.o

@@ -2240,12 +2240,12 @@ void mdss_mdp_pp_term(struct device *dev)
 		msm_bus_scale_unregister_client(mdata->pp_bus_hdl);
 		mdata->pp_bus_hdl = 0;
 	}
-	if (!mdss_pp_res) {
-		mutex_lock(&mdss_pp_mutex);
+	mutex_lock(&mdss_pp_mutex);
+	if (mdss_pp_res) {
 		devm_kfree(dev, mdss_pp_res);
 		mdss_pp_res = NULL;
-		mutex_unlock(&mdss_pp_mutex);
 	}
+	mutex_unlock(&mdss_pp_mutex);
 }
 static int pp_get_dspp_num(u32 disp_num, u32 *dspp_num)
 {

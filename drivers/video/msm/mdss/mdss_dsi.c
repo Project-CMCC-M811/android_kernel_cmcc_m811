@@ -127,7 +127,9 @@ static int m811_mdss_dsi_panel_power_on(struct mdss_panel_data *pdata,
 					__func__, ret);
 			return ret;
 		}
-		if (!pdata->panel_info.mipi.lp11_init)
+		/* Keep a panel inherited from the bootloader running. */
+		if (!pdata->panel_info.panel_power_on &&
+		    !pdata->panel_info.mipi.lp11_init)
 			mdss_dsi_panel_reset(pdata, 1);
 		return 0;
 	}
@@ -959,7 +961,7 @@ static int mdss_dsi_ulps_config(struct mdss_dsi_ctrl_pdata *ctrl,
 	int rc;
 	struct mdss_dsi_ctrl_pdata *mctrl = NULL;
 
-	if (&ctrl->mmss_misc_io == NULL) {
+	if (!ctrl->mmss_misc_io.base) {
 		pr_err("%s: mmss_misc_io is NULL. ULPS not valid\n", __func__);
 		return -EINVAL;
 	}
