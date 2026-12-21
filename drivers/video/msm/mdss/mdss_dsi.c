@@ -1083,16 +1083,22 @@ int mdss_dsi_on(struct mdss_panel_data *pdata)
 
 	ret = mdss_dsi_clk_ctrl(ctrl_pdata, DSI_BUS_CLKS, 1);
 	if (ret) {
+		int cleanup;
+
 		pr_err("%s: failed to enable bus clocks. rc=%d\n", __func__,
 			ret);
-		ret = mdss_dsi_panel_power_on(pdata, 0);
-		if (ret) {
-			pr_err("%s: Panel reset failed. rc=%d\n",
-					__func__, ret);
-			return ret;
-		}
-		pdata->panel_info.panel_power_on = 0;
+		cleanup = mdss_dsi_panel_power_on(pdata, 0);
+		if (cleanup)
+			pr_err("%s: panel power-off failed. rc=%d\n",
+			       __func__, cleanup);
+		else
+			pdata->panel_info.panel_power_on = 0;
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+		/* Preserve the clock failure even if power-off succeeds. */
 		return ret;
+#else
+		return cleanup;
+#endif
 	}
 	pdata->panel_info.panel_power_on = 1;
 
@@ -1536,6 +1542,11 @@ static int mdss_dsi_event_handler(struct mdss_panel_data *pdata,
 	switch (event) {
 	case MDSS_EVENT_UNBLANK:
 		rc = mdss_dsi_on(pdata);
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+		/* Never touch a controller that failed to power up. */
+		if (rc)
+			break;
+#endif
 #ifdef CONFIG_LGE_SUPPORT_TYPE_A_USB_NOTIFY
 		notify_lcd_state_to_usb(1);
 #endif
