@@ -100,6 +100,20 @@ static int mdss_dsi_regulator_init(struct platform_device *pdev)
  * reset first, drop the negative then positive supplies, then disable vregs.
  */
 #ifdef CONFIG_M811_LEGACY_DISPLAY
+/* Claim both pins without changing direction or output levels. */
+static noinline int m811_request_bias(struct device *dev,
+				      struct mdss_dsi_ctrl_pdata *ctrl)
+{
+	int ret;
+
+	if (ctrl->m811_lcdenp_gpio != 107 || ctrl->m811_lcdenn_gpio != 108)
+		return -EINVAL;
+	ret = devm_gpio_request(dev, 107, "m811-panel-enp");
+	if (ret)
+		return ret;
+	return devm_gpio_request(dev, 108, "m811-panel-enn");
+}
+
 static noinline int m811_drop_bias(void)
 {
 	int ret;
@@ -1887,6 +1901,15 @@ static int __devinit mdss_dsi_ctrl_probe(struct platform_device *pdev)
 		goto error_pan_node;
 	}
 
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+	rc = m811_request_bias(&pdev->dev, ctrl_pdata);
+	if (rc) {
+		pr_err("M811: panel bias request failed rc=%d\n", rc);
+		goto error_pan_node;
+	}
+	pr_info("M811: panel bias claimed\n");
+#endif
+
 	rc = dsi_panel_device_register(dsi_pan_node, ctrl_pdata);
 	if (rc) {
 		pr_err("%s: dsi panel dev reg failed\n", __func__);
@@ -1901,6 +1924,10 @@ error_pan_node:
 error_vreg:
 	mdss_dsi_put_dt_vreg_data(&pdev->dev, &ctrl_pdata->power_data);
 error_no_mem:
+#ifdef CONFIG_M811_LEGACY_DISPLAY
+	/* A later deferred probe must not reuse the released controller. */
+	platform_set_drvdata(pdev, NULL);
+#endif
 	devm_kfree(&pdev->dev, ctrl_pdata);
 
 	return rc;
