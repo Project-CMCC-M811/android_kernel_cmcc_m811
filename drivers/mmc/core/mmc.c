@@ -1,3 +1,6 @@
+/* M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+ * OpenAI Codex - 2026-12-17
+ */
 /*
  *  linux/drivers/mmc/core/mmc.c
  *

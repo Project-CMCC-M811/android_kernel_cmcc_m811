@@ -1,3 +1,8 @@
+/* M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+ * DeepSeek Flash - 2026-12-18
+ * OpenAI Codex - 2026-12-26
+ * OpenAI Codex moved factory data to a local include.
+ */
 /* Copyright (c) 2012-2014, The Linux Foundation. All rights reserved.
  *
  * This program is free software; you can redistribute it and/or modify

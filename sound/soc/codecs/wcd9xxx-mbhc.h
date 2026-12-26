@@ -1,3 +1,6 @@
+/* M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+ * OpenAI Codex - 2026-12-17
+ */
 /* Copyright (c) 2012-2014, The Linux Foundation. All rights reserved.
  *
  * This program is free software; you can redistribute it and/or modify

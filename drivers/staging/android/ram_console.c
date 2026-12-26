@@ -1,3 +1,6 @@
+/* M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+ * OpenAI Codex - 2026-12-20
+ */
 /* drivers/android/ram_console.c
  *
  * Copyright (C) 2007-2008 Google, Inc.

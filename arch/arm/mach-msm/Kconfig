@@ -1,3 +1,6 @@
+# M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+# DeepSeek Flash - 2026-12-18, 2026-12-21
+# OpenAI Codex - 2026-12-20, 2026-12-21
 if ARCH_MSM
 
 menu "MSM SoC Type"

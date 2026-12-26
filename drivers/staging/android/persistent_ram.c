@@ -1,3 +1,6 @@
+/* M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+ * OpenAI Codex - 2026-12-20
+ */
 /*
  * Copyright (C) 2012 Google, Inc.
  *

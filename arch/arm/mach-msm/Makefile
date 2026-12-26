@@ -1,3 +1,5 @@
+# M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+# OpenAI Codex - 2026-12-21
 CFLAGS_scm.o :=$(call as-instr,.arch_extension sec,-DREQUIRES_SEC=1)
 
 obj-y += io.o dma.o memory.o

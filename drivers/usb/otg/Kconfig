@@ -1,3 +1,5 @@
+# M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+# OpenAI Codex - 2026-12-20
 #
 # USB OTG infrastructure may be needed for peripheral-only, host-only,
 # or OTG-capable configurations when OTG transceivers or controllers

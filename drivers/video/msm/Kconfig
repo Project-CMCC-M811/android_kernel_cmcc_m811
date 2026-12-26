@@ -1,3 +1,5 @@
+# M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+# DeepSeek Flash - 2026-12-18
 
 source "drivers/video/msm/vidc/Kconfig"
 

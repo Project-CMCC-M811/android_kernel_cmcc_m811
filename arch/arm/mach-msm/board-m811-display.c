@@ -1,3 +1,6 @@
+/* M811 changes (notice prepared 2026-12-26 by OpenAI Codex):
+ * OpenAI Codex - 2026-12-21
+ */
 /* CMCC M811 factory display bindings. OpenAI Codex, GPL-2.0-only. */
 #include <linux/init.h>
 #include <linux/kernel.h>
